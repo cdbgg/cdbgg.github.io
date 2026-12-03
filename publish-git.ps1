@@ -79,26 +79,55 @@ try {
         return
     }
 
-    # 4) 推送。经 cmd 合并 stderr：既拿到错误细节，又不污染 PowerShell 的错误流
+    # 4) 推送：依次尝试「系统代理(HTTP) → 系统代理(SOCKS5) → 直连」。
+    #    国内常见的三种坑：git 不读系统代理；代理端口其实是 SOCKS；
+    #    代理软件根本没在跑（但系统代理设置还留着）。
     Write-Host ("正在推送 $ahead 个提交……")
     $proxy = Get-SystemProxy
+    $routes = @()
     if ($proxy) {
-        Write-Host ("（走系统代理 " + $proxy + "）")
-        $pushOut = cmd /c ('git -c http.proxy=' + $proxy + ' push 2>&1')
-    } else {
-        $pushOut = cmd /c 'git push 2>&1'
-    }
-    if ($LASTEXITCODE -ne 0) {
-        $tail = ($pushOut | Select-Object -Last 8) -join "`n"
-        $hint = "`n`n内容已经安全保存在本地，网络恢复后直接重新发布即可。"
-        if ($proxy) {
-            $hint += "`n如果报的是 connection timeout，先确认代理软件还开着（脚本读到的系统代理是 $proxy）。"
+        $hostPort = ($proxy -replace '^[a-zA-Z0-9]+://', '')
+        $alive = $false
+        try {
+            $hp = $hostPort.Split(':')
+            if ($hp.Count -eq 2) {
+                $alive = [bool](Test-NetConnection -ComputerName $hp[0] -Port ([int]$hp[1]) -InformationLevel Quiet -WarningAction SilentlyContinue)
+            }
+        } catch { }
+        if ($alive) {
+            $routes += [pscustomobject]@{ Name = ('系统代理（HTTP ' + $hostPort + '）'); Arg = $proxy }
+            $routes += [pscustomobject]@{ Name = ('系统代理（SOCKS5 ' + $hostPort + '）'); Arg = ('socks5h://' + $hostPort) }
         } else {
-            $hint += "`n如果报的是 connection timeout：浏览器可能正在用代理，而 git 不读系统代理。请先打开代理软件再点一次发布。"
+            Write-Host ("（系统代理 " + $proxy + " 现在没有程序在监听，先跳过）")
         }
-        throw ('推送失败：' + "`n" + $tail + $hint)
     }
-    Write-Host ('已推送 ' + $ahead + ' 个提交')
+    $routes += [pscustomobject]@{ Name = '直连'; Arg = '' }
+
+    $log = @()
+    $pushed = $false
+    $used = ''
+    foreach ($r in $routes) {
+        Write-Host ('  尝试：' + $r.Name)
+        # http.version=HTTP/1.1：代理转发 HTTP/2 时经常直接掐断连接，
+        #   典型报错就是 "Recv failure: Connection was reset"。
+        # http.postBuffer：老问题的保险，避免大包被中断。
+        $opts = '-c http.version=HTTP/1.1 -c http.postBuffer=524288000 -c http.lowSpeedLimit=1 -c http.lowSpeedTime=20'
+        if ($r.Arg) { $opts = '-c http.proxy=' + $r.Arg + ' ' + $opts }
+        $line = 'git ' + $opts + ' push 2>&1'
+        $pushOut = cmd /c $line
+        if ($LASTEXITCODE -eq 0) {
+            $pushed = $true
+            $used = $r.Name
+            break
+        }
+        $snippet = (($pushOut | Where-Object { $_ }) | Select-Object -Last 2) -join ' '
+        $log += ('  · ' + $r.Name + ' 失败：' + $snippet)
+    }
+
+    if (-not $pushed) {
+        throw ('推送失败，下面几种方式都试过了：' + "`n" + ($log -join "`n") + "`n`n内容已经安全保存在本地。" + "`n常见解法：把代理软件打开，确认浏览器能打开 https://github.com ，再点一次发布。")
+    }
+    Write-Host ('已推送 ' + $ahead + ' 个提交（通道：' + $used + '）')
     Write-Output ('PUSHED ' + $ahead)
 } finally {
     Pop-Location
