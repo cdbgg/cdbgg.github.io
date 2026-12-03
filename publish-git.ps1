@@ -83,6 +83,7 @@ try {
     #    国内常见的三种坑：git 不读系统代理；代理端口其实是 SOCKS；
     #    代理软件根本没在跑（但系统代理设置还留着）。
     Write-Host ("正在推送 $ahead 个提交……")
+    $env:GIT_TERMINAL_PROMPT = '0'   # 需要输密码时直接报错，不要静默卡住
     $proxy = Get-SystemProxy
     $routes = @()
     if ($proxy) {
@@ -106,6 +107,7 @@ try {
     $log = @()
     $pushed = $false
     $used = ''
+    $authFailed = $false
     foreach ($r in $routes) {
         Write-Host ('  尝试：' + $r.Name)
         # http.version=HTTP/1.1：代理转发 HTTP/2 时经常直接掐断连接，
@@ -113,21 +115,49 @@ try {
         # http.postBuffer：老问题的保险，避免大包被中断。
         $opts = '-c http.version=HTTP/1.1 -c http.postBuffer=524288000 -c http.lowSpeedLimit=1 -c http.lowSpeedTime=20'
         if ($r.Arg) { $opts = '-c http.proxy=' + $r.Arg + ' ' + $opts }
-        $line = 'git ' + $opts + ' push 2>&1'
-        $pushOut = cmd /c $line
-        if ($LASTEXITCODE -eq 0) {
-            $pushed = $true
-            $used = $r.Name
-            break
+        $pushLine = 'git ' + $opts + ' push 2>&1'
+
+        $pushOut = cmd /c $pushLine
+        if ($LASTEXITCODE -eq 0) { $pushed = $true; $used = $r.Name; break }
+
+        $text = (($pushOut | Where-Object { $_ }) -join "`n")
+
+        # 远端有本地没有的提交（non-fast-forward）：先同步再推一次。
+        # 这种情况说明网络是通的，只是两边的历史不一致。
+        if ($text -match 'non-fast-forward|\[rejected\]|fetch first') {
+            Write-Host '    → 远端有本地没有的提交，先同步再推送……'
+            $pullOut = cmd /c ('git ' + $opts + ' pull --rebase 2>&1')
+            if ($LASTEXITCODE -ne 0) {
+                $pt = (($pullOut | Where-Object { $_ }) | Select-Object -Last 6) -join "`n"
+                throw ('远端有更新的内容，自动同步失败（可能是文件冲突）：' + "`n" + $pt + "`n`n本地内容完好，把这段发给作者处理。")
+            }
+            $pushOut = cmd /c $pushLine
+            if ($LASTEXITCODE -eq 0) {
+                $pushed = $true
+                $used = $r.Name + '，已先同步远端'
+                break
+            }
+            $text = (($pushOut | Where-Object { $_ }) -join "`n")
         }
+
+        if ($text -match 'Authentication failed|could not read Username|Permission denied|\b403\b') {
+            $authFailed = $true
+        }
+
         $snippet = (($pushOut | Where-Object { $_ }) | Select-Object -Last 2) -join ' '
         $log += ('  · ' + $r.Name + ' 失败：' + $snippet)
     }
 
     if (-not $pushed) {
-        throw ('推送失败，下面几种方式都试过了：' + "`n" + ($log -join "`n") + "`n`n内容已经安全保存在本地。" + "`n常见解法：把代理软件打开，确认浏览器能打开 https://github.com ，再点一次发布。")
+        $hint = "`n`n内容已经安全保存在本地。"
+        if ($authFailed) {
+            $hint += "`n有一次尝试提示认证失败：GitHub 早已不接受账号密码，需要在「控制面板 → 凭据管理器 → Windows 凭据」里更新 git:https://github.com 的令牌。"
+        } else {
+            $hint += "`n如果报的是 connection timeout / connection reset：确认代理软件开着，且浏览器能打开 https://github.com ，再点一次。"
+        }
+        throw ('推送失败，下面几种方式都试过了：' + "`n" + ($log -join "`n") + $hint)
     }
-    Write-Host ('已推送 ' + $ahead + ' 个提交（通道：' + $used + '）')
+    Write-Host ('已推送（通道：' + $used + '）')
     Write-Output ('PUSHED ' + $ahead)
 } finally {
     Pop-Location
