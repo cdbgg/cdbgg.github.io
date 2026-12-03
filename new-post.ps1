@@ -93,8 +93,24 @@ $btnOk.Add_Click({
     $btnOk.Enabled = $false
     $form.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
     try {
-        & $newPs1 -Title $t -Tags $tbTags.Text -Categories $tbCats.Text -Draft:$chkDraft.Checked
+        $created = @(& $newPs1 -Title $t -Tags $tbTags.Text -Categories $tbCats.Text -Draft:$chkDraft.Checked) |
+            Where-Object { $_ -is [string] -and $_ -like '*.md' } | Select-Object -Last 1
         $form.Close()
+
+        # 建好了用气泡提示一声，不需要点掉；失败就静默，VS Code 打开本身就是反馈
+        $name = Split-Path -Leaf ([string]$created)
+        if (-not $name) { $name = $t }
+        try {
+            $notify = New-Object System.Windows.Forms.NotifyIcon
+            $notify.Icon = [System.Drawing.SystemIcons]::Information
+            $notify.Visible = $true
+            $notify.BalloonTipTitle = '文章已创建'
+            $notify.BalloonTipText = $name
+            $notify.BalloonTipIcon = 'Info'
+            $notify.ShowBalloonTip(4000)
+            Start-Sleep -Seconds 4
+            $notify.Dispose()
+        } catch { }
     } catch {
         [void][System.Windows.Forms.MessageBox]::Show($_.Exception.Message, '建档失败', 'OK', 'Error')
         $btnOk.Enabled = $true

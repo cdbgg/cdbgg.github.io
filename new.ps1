@@ -208,3 +208,6 @@ if (-not $NoOpen) {
     }
 }
 Write-Host ''
+
+# 把最终路径返回给调用方（弹窗版靠它知道建了哪个文件；命令行下就是多打一行路径）
+Write-Output $path

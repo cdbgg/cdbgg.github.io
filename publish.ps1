@@ -1,5 +1,6 @@
 ﻿# 双击桌面图标后弹出的“发布博客”窗口。
-# 把当前所有改动提交并推送到 GitHub，剩下的事交给 GitHub Actions。
+# 真正的发布逻辑在 publish-git.ps1 里（本地构建校验 → 提交 → 推送），
+# 这个窗口只负责问提交说明、把结果用对话框告诉你。
 param(
     [switch]$SelfTest
 )
@@ -12,9 +13,9 @@ Add-Type -AssemblyName System.Drawing
 $env:GIT_TERMINAL_PROMPT = '0'
 
 $site = $PSScriptRoot
-$git = Get-Command git -ErrorAction SilentlyContinue
-if (-not $git) {
-    [void][System.Windows.Forms.MessageBox]::Show('找不到 git。请确认 Git 已经安装。', '配置不对', 'OK', 'Error')
+$pub = Join-Path $site 'publish-git.ps1'
+if (-not (Test-Path -LiteralPath $pub)) {
+    [void][System.Windows.Forms.MessageBox]::Show("找不到 publish-git.ps1，它应该和本文件放在同一个文件夹里。`n`n$site", '配置不对', 'OK', 'Error')
     exit 1
 }
 
@@ -41,7 +42,7 @@ $tbMsg.Text = 'post: ' + (Get-Date).ToString('yyyy-MM-dd HH:mm')
 $form.Controls.Add($tbMsg)
 
 $tip = New-Object System.Windows.Forms.Label
-$tip.Text = "会把所有改动提交并推送到 GitHub，约一分钟后线上更新。"
+$tip.Text = '发布前会先本地构建检查一遍；通过后才提交并推送到 GitHub。'
 $tip.ForeColor = [System.Drawing.Color]::Gray
 $tip.Location = New-Object System.Drawing.Point(20, 76)
 $tip.Size = New-Object System.Drawing.Size(390, 20)
@@ -66,36 +67,29 @@ $form.ActiveControl = $tbMsg
 
 $btnOk.Add_Click({
     $msg = $tbMsg.Text.Trim()
-    if ([string]::IsNullOrWhiteSpace($msg)) { $msg = 'post: update' }
+    if ([string]::IsNullOrWhiteSpace($msg)) { $msg = 'post: ' + (Get-Date).ToString('yyyy-MM-dd HH:mm') }
 
     $btnOk.Enabled = $false
     $form.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
-
-    Push-Location $site
     try {
-        [void](& git add -A 2>&1)
-        $commit = & git commit -m $msg 2>&1
-        if ($LASTEXITCODE -ne 0) {
-            [void][System.Windows.Forms.MessageBox]::Show("没有需要发布的改动。`n`n（如果刚写过文章，确认保存过了吗？）", '发布', 'OK', 'Information')
+        # 和 publish-git.ps1 在同一个进程里跑，错误信息不会因为编码变成乱码
+        $r = @(& $pub -Message $msg)
+
+        if ($r -contains 'NOTHING') {
+            [void][System.Windows.Forms.MessageBox]::Show('没有需要发布的改动：本地内容和 GitHub 上完全一致。', '发布', 'OK', 'Information')
             $form.Close()
             return
         }
-        $push = & git push 2>&1
-        if ($LASTEXITCODE -ne 0) {
-            $tail = ($push | Select-Object -Last 8) -join "`n"
-            [void][System.Windows.Forms.MessageBox]::Show("推送失败：`n`n$tail", '发布失败', 'OK', 'Error')
-            $btnOk.Enabled = $true
-            $form.Cursor = [System.Windows.Forms.Cursors]::Default
-            return
-        }
-        [void][System.Windows.Forms.MessageBox]::Show("已推送。大约一分钟后刷新 https://cdbgg.github.io 就能看到。`n`n（GitHub 那边构建失败的话，去仓库的 Actions 页面看日志）", '发布成功', 'OK', 'Information')
+
+        $n = '几个'
+        $last = [string]($r | Select-Object -Last 1)
+        if ($last -match '^PUSHED (\d+)$') { $n = $Matches[1] }
+        [void][System.Windows.Forms.MessageBox]::Show("已推送 $n 个提交。大约一分钟后刷新 https://cdbgg.github.io 就能看到。`n`n想看 GitHub 那边构建得怎么样，双击桌面上的「查看构建状态」图标。", '发布成功', 'OK', 'Information')
         $form.Close()
     } catch {
-        [void][System.Windows.Forms.MessageBox]::Show($_.Exception.Message, '发布失败', 'OK', 'Error')
+        [void][System.Windows.Forms.MessageBox]::Show("发布没成功：`n`n" + $_.Exception.Message + "`n`n（如果是网络问题，内容都已保存在本地，网络好了再点一次就行。）", '发布失败', 'OK', 'Error')
         $btnOk.Enabled = $true
         $form.Cursor = [System.Windows.Forms.Cursors]::Default
-    } finally {
-        Pop-Location
     }
 }.GetNewClosure())
 

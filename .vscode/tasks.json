@@ -20,10 +20,10 @@
       "default": ""
     },
     {
-      "id": "commitMsg",
+      "id": "draftName",
       "type": "promptString",
-      "description": "提交信息",
-      "default": "post: update"
+      "description": "草稿文件名（source\\_drafts 里的名字，不含 .md）",
+      "default": ""
     }
   ],
   "tasks": [
@@ -78,33 +78,24 @@
       "problemMatcher": []
     },
     {
-      "label": "git: 暂存全部",
-      "type": "process",
-      "command": "git",
-      "args": ["add", "-A"],
+      "label": "hexo: 发布草稿（转正）",
+      "type": "shell",
+      "command": "hexo publish ${input:draftName}",
       "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": []
     },
     {
-      "label": "git: 提交",
+      "label": "发布（本地校验 + 提交 + 推送）",
       "type": "process",
-      "command": "git",
-      "args": ["commit", "-m", "${input:commitMsg}"],
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\publish-git.ps1"
+      ],
       "options": { "cwd": "${workspaceFolder}" },
-      "problemMatcher": []
-    },
-    {
-      "label": "git: 推送",
-      "type": "process",
-      "command": "git",
-      "args": ["push"],
-      "options": { "cwd": "${workspaceFolder}" },
-      "problemMatcher": []
-    },
-    {
-      "label": "发布（提交并推送）",
-      "dependsOrder": "sequence",
-      "dependsOn": ["git: 暂存全部", "git: 提交", "git: 推送"],
       "problemMatcher": []
     }
   ]
