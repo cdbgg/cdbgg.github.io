@@ -1,0 +1,111 @@
+{
+  "version": "2.0.0",
+  "inputs": [
+    {
+      "id": "postTitle",
+      "type": "promptString",
+      "description": "文章标题",
+      "default": ""
+    },
+    {
+      "id": "postTags",
+      "type": "promptString",
+      "description": "tags（逗号分隔，可留空）",
+      "default": ""
+    },
+    {
+      "id": "postCategories",
+      "type": "promptString",
+      "description": "categories（逗号分隔，可留空）",
+      "default": ""
+    },
+    {
+      "id": "commitMsg",
+      "type": "promptString",
+      "description": "提交信息",
+      "default": "post: update"
+    }
+  ],
+  "tasks": [
+    {
+      "label": "hexo: 新建文章",
+      "type": "process",
+      "command": "powershell",
+      "group": { "kind": "build", "isDefault": true },
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\new.ps1"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "HEXO_NEW_TITLE": "${input:postTitle}",
+          "HEXO_NEW_TAGS": "${input:postTags}",
+          "HEXO_NEW_CATEGORIES": "${input:postCategories}"
+        }
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "hexo: 本地预览",
+      "type": "shell",
+      "command": "hexo server",
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated" },
+      "problemMatcher": []
+    },
+    {
+      "label": "hexo: 清理",
+      "type": "shell",
+      "command": "hexo clean",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "hexo: 构建",
+      "type": "shell",
+      "command": "hexo generate",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "hexo: 清理并构建（推送前校验）",
+      "dependsOrder": "sequence",
+      "dependsOn": ["hexo: 清理", "hexo: 构建"],
+      "problemMatcher": []
+    },
+    {
+      "label": "git: 暂存全部",
+      "type": "process",
+      "command": "git",
+      "args": ["add", "-A"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "git: 提交",
+      "type": "process",
+      "command": "git",
+      "args": ["commit", "-m", "${input:commitMsg}"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "git: 推送",
+      "type": "process",
+      "command": "git",
+      "args": ["push"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "发布（提交并推送）",
+      "dependsOrder": "sequence",
+      "dependsOn": ["git: 暂存全部", "git: 提交", "git: 推送"],
+      "problemMatcher": []
+    }
+  ]
+}

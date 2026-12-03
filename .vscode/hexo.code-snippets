@@ -1,0 +1,31 @@
+{
+  "Hexo front-matter": {
+    "scope": "markdown",
+    "prefix": "hxfront",
+    "body": [
+      "---",
+      "title: \"${1:标题}\"",
+      "date: ${CURRENT_YEAR}-${CURRENT_MONTH}-${CURRENT_DATE} ${CURRENT_HOUR}:${CURRENT_MINUTE}:${CURRENT_SECOND}",
+      "tags:",
+      "  - ${2:tag}",
+      "categories:",
+      "  - ${3:分类}",
+      "---",
+      "",
+      "$0"
+    ],
+    "description": "Hexo 文章 front-matter 骨架"
+  },
+  "Hexo asset_img": {
+    "scope": "markdown",
+    "prefix": "hximg",
+    "body": ["{% asset_img ${1:图片.png} ${2:说明} %}"],
+    "description": "插入文章资源目录里的图片"
+  },
+  "Hexo more 分隔": {
+    "scope": "markdown",
+    "prefix": "hxmore",
+    "body": ["", "<!-- more -->", ""],
+    "description": "首页摘要分隔符"
+  }
+}
