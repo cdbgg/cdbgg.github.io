@@ -6,7 +6,7 @@ $desktop = [Environment]::GetFolderPath('Desktop')
 
 $targets = @(
     @{ Name = '新建博客文章.lnk'; Script = 'new-post.ps1'; Icon = "$env:LOCALAPPDATA\Programs\Microsoft VS Code\Code.exe"; Desc = '写一篇新的博客文章' },
-    @{ Name = '发布博客.lnk'; Cmd = '发布博客.cmd'; Icon = 'C:\Program Files\Git\mingw64\share\git\git-for-windows.ico'; Desc = '构建校验后提交并推送到 GitHub' },
+    @{ Name = '发布博客.lnk'; Cmd = '发布博客.cmd'; Icon = 'C:\Program Files\Git\mingw64\share\git\git-for-windows.ico'; Desc = '提交并推送到 GitHub' },
     @{ Name = '查看构建状态.lnk'; Url = 'https://github.com/cdbgg/cdbgg.github.io/actions'; Desc = '打开 GitHub Actions 看构建结果' }
 )
 

@@ -83,20 +83,6 @@
       "command": "hexo publish ${input:draftName}",
       "options": { "cwd": "${workspaceFolder}" },
       "problemMatcher": []
-    },
-    {
-      "label": "发布（本地校验 + 提交 + 推送）",
-      "type": "process",
-      "command": "powershell",
-      "args": [
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        "${workspaceFolder}\\publish-git.ps1"
-      ],
-      "options": { "cwd": "${workspaceFolder}" },
-      "problemMatcher": []
     }
   ]
 }
