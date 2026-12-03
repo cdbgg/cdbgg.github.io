@@ -22,6 +22,25 @@ $site = $PSScriptRoot
 $git = Get-Command git -ErrorAction SilentlyContinue
 if (-not $git) { throw '找不到 git。请确认 Git 已安装。' }
 
+# git 不读 Windows 的系统代理，浏览器读。所以常见现象是：
+# 浏览器能打开 GitHub，git 却一路超时连不上。这里把系统代理转给 git。
+function Get-SystemProxy {
+    try {
+        $k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+        $s = Get-ItemProperty -Path $k -ErrorAction Stop
+        if ($s.ProxyEnable -ne 1 -or -not $s.ProxyServer) { return '' }
+        $v = [string]$s.ProxyServer
+        # 有些软件写成 "http=127.0.0.1:1234;https=127.0.0.1:1234" 这种形式
+        if ($v -match '=') {
+            foreach ($part in ($v -split ';')) {
+                if ($part -match '^\s*https?\s*=\s*(.+?)\s*$') { $v = $Matches[1]; break }
+            }
+        }
+        if ($v -notmatch '://') { $v = 'http://' + $v }
+        return $v
+    } catch { return '' }
+}
+
 Push-Location $site
 try {
     # 1) 本地构建校验：把“写坏的格式”挡在推送之前
@@ -62,10 +81,22 @@ try {
 
     # 4) 推送。经 cmd 合并 stderr：既拿到错误细节，又不污染 PowerShell 的错误流
     Write-Host ("正在推送 $ahead 个提交……")
-    $pushOut = cmd /c 'git push 2>&1'
+    $proxy = Get-SystemProxy
+    if ($proxy) {
+        Write-Host ("（走系统代理 " + $proxy + "）")
+        $pushOut = cmd /c ('git -c http.proxy=' + $proxy + ' push 2>&1')
+    } else {
+        $pushOut = cmd /c 'git push 2>&1'
+    }
     if ($LASTEXITCODE -ne 0) {
         $tail = ($pushOut | Select-Object -Last 8) -join "`n"
-        throw ('推送失败：' + "`n" + $tail + "`n`n内容已经安全保存在本地，网络恢复后直接重新发布即可。")
+        $hint = "`n`n内容已经安全保存在本地，网络恢复后直接重新发布即可。"
+        if ($proxy) {
+            $hint += "`n如果报的是 connection timeout，先确认代理软件还开着（脚本读到的系统代理是 $proxy）。"
+        } else {
+            $hint += "`n如果报的是 connection timeout：浏览器可能正在用代理，而 git 不读系统代理。请先打开代理软件再点一次发布。"
+        }
+        throw ('推送失败：' + "`n" + $tail + $hint)
     }
     Write-Host ('已推送 ' + $ahead + ' 个提交')
     Write-Output ('PUSHED ' + $ahead)
